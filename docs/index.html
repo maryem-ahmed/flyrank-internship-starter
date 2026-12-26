@@ -327,20 +327,20 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size
 </div>
 <p>Each action is ranked on its own list. Priority values are in different units and are not comparable across actions. Confidence is Low below 300 impressions, Medium from 300 to 999, and High from 1,000.</p>
 <h3>Refresh insight: past decline did not predict further decline</h3>
-<p>For 51,166 pages with data in January, February and March, I asked whether pages whose impressions fell from January to February kept falling, counting a page as falling again if its March impressions were below 80% of its February impressions.</p>
+<p>For 51,166 pages with data in January, February and March, I asked whether pages whose impressions fell from January to February kept falling, using impressions per day to adjust for month length (January and March have 31 days, February 28), and counting a page as falling again if its daily impressions in March were below 80% of February&rsquo;s.</p>
 <div class="scroll">
 <table>
-  <thead><tr><th>Change in impressions, January to February</th><th class="num">Pages</th><th class="num">Falling again in March</th></tr></thead>
+  <thead><tr><th>Change in daily impressions, January to February</th><th class="num">Pages</th><th class="num">Falling again in March</th></tr></thead>
   <tbody>
-    <tr><td>Down more than 50%</td><td class="num">2,512</td><td class="num">12.7%</td></tr>
-    <tr><td>Down 20&ndash;50%</td><td class="num">6,489</td><td class="num">14.8%</td></tr>
-    <tr><td>Within &plusmn;20%</td><td class="num">15,122</td><td class="num">12.8%</td></tr>
-    <tr><td>Up more than 20%</td><td class="num">27,043</td><td class="num">19.2%</td></tr>
-    <tr><td>All pages</td><td class="num">51,166</td><td class="num">16.4%</td></tr>
+    <tr><td>Down more than 50%</td><td class="num">2,045</td><td class="num">15.7%</td></tr>
+    <tr><td>Down 20&ndash;50%</td><td class="num">4,567</td><td class="num">21.2%</td></tr>
+    <tr><td>Within &plusmn;20%</td><td class="num">13,345</td><td class="num">19.7%</td></tr>
+    <tr><td>Up more than 20%</td><td class="num">31,209</td><td class="num">24.5%</td></tr>
+    <tr><td>All pages</td><td class="num">51,166</td><td class="num">22.6%</td></tr>
   </tbody>
 </table>
 </div>
-<p>A past decline did not predict a further decline; if anything, pages that had risen were likelier to fall back. Together with the page-age result in section 4.1, this gives no evidence-supported refresh trigger, so refresh decisions stay with the content team. Caveats: impressions were not adjusted for month length (28 days in February, 31 in January and March), only pages present in all three months are counted, and this is one transition that may include seasonality.</p>
+<p>A past decline did not predict a further decline: pages that had fallen by more than half were the least likely to fall again (15.7% against 22.6% overall), and pages that had risen were the most likely (24.5%), which looks like pages drifting back toward their usual level. Without the month-length adjustment the picture is the same (12.7% for the largest decliners against 16.4% overall). Together with the page-age result in section 4.1, this gives no evidence-supported refresh trigger, so refresh decisions stay with the content team. Caveats: only pages present in all three months are counted, this is one transition, and seasonality is possible.</p>
 <h3>Human review, and what not to automate</h3>
 <p>Before acting on a row, a reviewer checks that clicks are tracked correctly for the site, whether seasonality, branded queries or a recent change could explain the pattern, whether the page was optimized recently (a cooldown of about six weeks is a starting proposal, untested), and whether the volume is large enough to judge. Do not automate: rewriting or publishing titles and content from a score; deleting, merging or redirecting pages; acting on pages with under 300 impressions or ranked below position 20; re-flagging a page during its cooldown; treating a client-wide low-CTR pattern as a page problem; presenting &ldquo;clicks at stake&rdquo; as a forecast; ranking clients or people by these scores.</p>
 <h3>Cost, value and monitoring</h3>
