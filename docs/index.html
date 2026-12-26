@@ -140,7 +140,9 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size
 <ul>
   <li>Every input comes from February or from static page attributes; the March label is used only as the target and in the signal tables.</li>
   <li>Assertions in the notebooks check that no label-derived, March or session columns enter the score or the model.</li>
-  <li><span class="todo">TODO (W6): add the shuffled-label result, the single-feature check and the ablation of snapshot attributes, with numbers.</span></li>
+  <li><strong>Shuffled-label check.</strong> With the March label randomly permuted, gradient boosting scored a mean PR-AUC of 0.271 against a base rate of 0.264, so the pipeline collapses to chance when the target carries no signal.</li>
+  <li><strong>Single-feature check.</strong> The strongest single feature on its own was <code>ctr_gap</code> (PR-AUC 0.490), followed by <code>ctr_ratio</code> (0.455), <code>ctr</code> (0.382) and <code>log_impr</code> (0.372). No single feature is near-perfect, so none looks like a leaked copy of the label.</li>
+  <li><strong>Ablation of snapshot attributes.</strong> Removing the three July-2026 snapshot attributes (word count, search volume, competition) left gradient boosting&rsquo;s PR-AUC essentially unchanged (0.524 without them against 0.522 with all features), so the result does not rest on the timing assumption. Dropping the CTR features instead lowered it to 0.460, and using volume and position alone reached 0.473.</li>
 </ul>
 <p>Peer medians and position bands were computed on all eligible February pages before the split (no labels involved, but test clients contributed to those medians).</p>
 </section>
@@ -256,66 +258,4 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size
 <p>The model moves the budget rather than enlarging it. At positions 1&ndash;10 it flags more pages (recall 0.69 and 0.68, against 0.61 and 0.61 for the rule), while at positions 10&ndash;20 it flags fewer (3,053 against 4,951) with higher precision (0.433 against 0.387) and lower recall (0.45 against 0.66). Above position 20 the rule flags nothing and the model flags 16 pages. Those bands hold 14.5% of the checked pages but, estimated from rounded rates, about 2.6% of the weak ones (5.2% and 0.9% weak rates), so the blind spot hides few positives; it is probably partly built into the label, whose band medians are near zero there (I did not check the March medians).</p>
 
 <h3>4.6 Before and after an honest split</h3>
-<p><span class="todo">TODO (W6): add the before/after table (random split against client-grouped split), plus the time-aware check if it was run, and one sentence on how much the apparent gain shrank.</span></p>
-</section>
-
-<section id="limits">
-<h2>5. Limitations and honest framing</h2>
-<ul>
-  <li>The label is a proxy I defined and is built from CTR, so the results measure how persistently a weak CTR carries from one month to the next. They do not show that a snippet rewrite would help.</li>
-  <li>The evidence rests on one month-to-month transition (February to March 2026), 26 clients, and a few very large clients. A single large client makes up 28% of the pages in one fold.</li>
-  <li>Small click counts make the label noisy for low-impression pages; a stricter minimum-impression cutoff would test this and was not rerun.</li>
-  <li>The rule cannot flag pages ranked below position 20, because the band medians there are near zero.</li>
-  <li>Three page attributes (word count, search volume, competition) come from a July 2026 snapshot and are assumed to have been known at planning time.</li>
-  <li>The checked sample excludes pages that fell below 100 impressions in March, so pages that lost visibility are not represented.</li>
-  <li>The March label still uses a position above 0 while February eligibility requires at least 1, so a few sub-1 positions may remain in the label.</li>
-  <li>Peer medians were computed before the split. Only Search Console data is used; content quality and engagement are outside this analysis.</li>
-</ul>
-</section>
-
-<section id="recs">
-<h2>6. Ranked recommendations (action playbook)</h2>
-<p>Intended use: decision support for a monthly human review. The list says where to look and why; a person decides. The rule, not the model, drives the queue, because at the review budget no model was clearly better and the rule can be read aloud to a content team.</p>
-<div class="scroll">
-<table>
-  <thead><tr><th>Action</th><th>Reason code</th><th>Who gets it</th><th>Evidence here</th></tr></thead>
-  <tbody>
-    <tr><td>Check tracking first</td><td><code>ZERO_CLICKS_HIGH_IMPRESSIONS</code></td><td>Flagged pages with no clicks and at least 1,000 impressions</td><td><span class="todo">TODO (W7): pages in queue, March weak-CTR rate</span></td></tr>
-    <tr><td>Snippet review</td><td><code>CTR_BELOW_POSITION_PEERS</code></td><td>February CTR below half the median of the position band</td><td><span class="todo">TODO (W7): pages in queue</span>; March weak-CTR rate 50.8% against 15.2% for unflagged pages</td></tr>
-    <tr><td>Push toward page one</td><td><code>PAGE_TWO_WITH_VOLUME</code></td><td>Not flagged, average position 10&ndash;20, at least 1,000 impressions</td><td><span class="todo">TODO (W7): pages in queue</span>; rule of thumb, no outcome measured here</td></tr>
-    <tr><td>Monitor</td><td><code>WITHIN_PEER_RANGE</code></td><td>Everything else eligible</td><td>No action</td></tr>
-  </tbody>
-</table>
-</div>
-<p>Each action is ranked on its own list. Priority values are in different units and are not comparable across actions. Confidence is Low below 300 impressions, Medium from 300 to 999, and High from 1,000.</p>
-<h3>Human review, and what not to automate</h3>
-<p>Before acting on a row, a reviewer checks that clicks are tracked correctly for the site, whether seasonality, branded queries or a recent change could explain the pattern, whether the page was optimized recently (a cooldown of about six weeks is a starting proposal, untested), and whether the volume is large enough to judge. Do not automate: rewriting or publishing titles and content from a score; deleting, merging or redirecting pages; acting on pages with under 300 impressions or ranked below position 20; re-flagging a page during its cooldown; treating a client-wide low-CTR pattern as a page problem; presenting &ldquo;clicks at stake&rdquo; as a forecast; ranking clients or people by these scores.</p>
-<h3>Cost, value and monitoring</h3>
-<p>Clicks at stake is an upper bound: the clicks a page would gain if its CTR reached the peer median with impressions and position unchanged. The peer median CTR in this data is only about 0.2%, so absolute numbers are small and the value of a click is unknown here. <span class="todo">TODO (W7): add the share of clicks at stake covered by the top 20 pages a week.</span> Suggested monthly checks (starting points, not validated): review the rule if the lift of flagged over unflagged pages falls below 2, if the flagged share leaves 25&ndash;40%, or if the median CTR of a position band moves by more than 25%; re-check tracking for a site whose zero-click share jumps; re-run the comparison under the client-grouped split at least quarterly.</p>
-</section>
-
-<section id="repro">
-<h2>7. Reproducibility</h2>
-<p>Everything is in one repository, and each step is a notebook that runs top to bottom. Access to the data is by request on the dataset page; no credentials or data files are included. The ranked queue is regenerated by the notebooks rather than stored.</p>
-<ul>
-  <li><a href="https://github.com/maryem-ahmed/flyrank-internship-starter/blob/main/work/notebooks/w03_data_contract.ipynb">Data contract</a>: grain, windows, field buckets, verification queries.</li>
-  <li><a href="https://github.com/maryem-ahmed/flyrank-internship-starter/blob/main/work/notebooks/w04_baseline_score.ipynb">Baseline rule</a>: signal checks, score, reason code, top-ten review.</li>
-  <li><a href="https://github.com/maryem-ahmed/flyrank-internship-starter/blob/main/work/notebooks/w05_model.ipynb">Models against the baseline</a>: client-grouped comparison and error analysis.</li>
-  <li><a href="https://github.com/maryem-ahmed/flyrank-internship-starter/blob/main/work/notebooks/w06_validation_audit.ipynb">Validation and leakage audit</a>.</li>
-  <li><a href="https://github.com/maryem-ahmed/flyrank-internship-starter/blob/main/work/notebooks/w07_action_playbook.ipynb">Action playbook</a>: ranked actions, human review, monitoring.</li>
-  <li><a href="https://github.com/maryem-ahmed/flyrank-internship-starter/blob/main/work/notebooks/capstone.ipynb">Capstone notebook</a> that mirrors this paper.</li>
-</ul>
-</section>
-
-<section id="credit">
-<h2>8. Acknowledgments and data credit</h2>
-<p>Built on the <a href="https://flyrank.ai">FlyRank ML Internship dataset</a>. Thanks to the FlyRank ML Internship program for the data and the weekly sessions. I used an AI assistant to draft and critique code and text; every number in this paper was checked against the output of the notebooks listed above.</p>
-</section>
-
-<footer>
-  <p>Maryem Ahmed, December 2026. Results are observational and directional, offered as decision support for human-reviewed work.</p>
-</footer>
-</main>
-</div>
-</body>
-</html>
+<p>Under a random stratified split, pages from the same client appear in both training and testing, so a model can pick up client-specific patterns that would not carry over to a new client. Re-running the same models under 5-fold <code>GroupKFold</
