@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Which pages deserve a review? A client-grouped test of a CTR-versus-peers rule</title>
+<meta name="description" content="A research note on using one month of Search Console data to rank pages for review, comparing a simple rule with logistic regression and gradient boosting under client-grouped validation.">
+<style>
+:root{
+  --paper:#f7f9fb; --ink:#1b2433; --muted:#5a6678; --rule:#d3dbe6; --accent:#1f5fbf;
+  --bar-base:#a9b6c8; --bar-model:#1f5fbf; --panel:#eef2f7;
+  --todo-bg:#ffe9a8; --todo-ink:#5a3b00;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --paper:#12171f; --ink:#e6ebf2; --muted:#9aa7b8; --rule:#2b3544; --accent:#7aa7ff;
+    --bar-base:#4b586b; --bar-model:#7aa7ff; --panel:#1a212c;
+    --todo-bg:#5a4300; --todo-ink:#ffe9a8;
+  }
+}
+*{box-sizing:border-box}
+html{scroll-padding-top:1rem}
+body{
+  margin:0; background:var(--paper); color:var(--ink);
+  font-family:"Charter","Iowan Old Style","Palatino Linotype",Georgia,serif;
+  font-size:1.0625rem; line-height:1.65;
+  padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+}
+a{color:var(--accent)}
+a:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+.sans,h1,h2,h3,nav,figcaption,th,.meta,.bars,.chip{font-family:"Avenir Next","Segoe UI",system-ui,-apple-system,sans-serif}
+.layout{max-width:70rem; margin:0 auto; padding:2.5rem 1.25rem 4rem; display:grid; grid-template-columns:minmax(0,1fr); gap:2rem}
+@media (min-width:62rem){ .layout{grid-template-columns:13rem minmax(0,42rem); justify-content:center; gap:3.5rem} }
+nav.toc{font-size:.9rem}
+@media (min-width:62rem){ nav.toc{position:sticky; top:2rem; align-self:start} }
+nav.toc p{margin:0 0 .5rem; color:var(--muted); font-size:.85rem}
+nav.toc ol{margin:0; padding:0; list-style:none}
+nav.toc li{margin:.3rem 0}
+nav.toc a{text-decoration:none; color:var(--ink)}
+nav.toc a:hover{color:var(--accent); text-decoration:underline}
+header h1{font-size:clamp(1.7rem,4.4vw,2.4rem); line-height:1.2; letter-spacing:-.01em; margin:0 0 .75rem; font-weight:700}
+.meta{color:var(--muted); font-size:.95rem; margin:0 0 1.75rem}
+.abstract{border-left:3px solid var(--accent); background:var(--panel); padding:1rem 1.25rem; margin:0 0 2.5rem}
+.abstract h2{margin:0 0 .5rem; font-size:1.05rem}
+.abstract p{margin:0}
+h2{font-size:1.4rem; line-height:1.3; margin:2.75rem 0 .75rem; padding-top:1rem; border-top:1px solid var(--rule)}
+h3{font-size:1.08rem; margin:1.75rem 0 .5rem}
+p{margin:.75rem 0}
+ul,ol{padding-left:1.4rem}
+li{margin:.3rem 0}
+.scroll{overflow-x:auto; margin:1rem 0}
+table{border-collapse:collapse; width:100%; font-size:.95rem}
+th,td{text-align:left; padding:.5rem .65rem; border-bottom:1px solid var(--rule); vertical-align:top}
+th{font-weight:600; border-bottom:2px solid var(--ink)}
+td.num,th.num{text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap}
+figure{margin:1.5rem 0}
+figcaption{font-size:.9rem; color:var(--muted); margin-top:.5rem; line-height:1.5}
+svg{width:100%; height:auto; display:block}
+svg .lbl{fill:var(--ink); font:13px "Avenir Next","Segoe UI",system-ui,sans-serif}
+svg .ttl{fill:var(--ink); font:600 13.5px "Avenir Next","Segoe UI",system-ui,sans-serif}
+svg .tick{fill:var(--muted); font:11.5px "Avenir Next","Segoe UI",system-ui,sans-serif}
+svg .grid{stroke:var(--rule); stroke-width:1}
+svg .bb{fill:var(--bar-base)}
+svg .bm{fill:var(--bar-model)}
+svg .wh{stroke:var(--ink); stroke-width:1.5}
+.bars{display:grid; grid-template-columns:11rem minmax(0,1fr) 3.4rem; gap:.4rem .75rem; align-items:center; font-size:.92rem; margin:1rem 0}
+.bars .track{background:var(--panel); height:1rem; border-radius:2px}
+.bars .fill{height:100%; border-radius:2px; background:var(--bar-model)}
+.bars .fill.base{background:var(--bar-base)}
+.bars .v{text-align:right; font-variant-numeric:tabular-nums}
+.todo{background:var(--todo-bg); color:var(--todo-ink); padding:0 .3em; border-radius:2px; font-family:"Avenir Next","Segoe UI",system-ui,sans-serif; font-size:.9em}
+.note{background:var(--panel); padding:.75rem 1rem; border-radius:2px; font-size:.97rem}
+footer{margin-top:3rem; padding-top:1rem; border-top:1px solid var(--rule); color:var(--muted); font-size:.92rem}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:.88em; background:var(--panel); padding:.05em .3em; border-radius:2px}
+</style>
+</head>
+<body>
+<div class="layout">
+
+<nav class="toc" aria-label="Contents">
+  <p>Contents</p>
+  <ol>
+    <li><a href="#abstract">Abstract</a></li>
+    <li><a href="#intro">1. Introduction</a></li>
+    <li><a href="#data">2. Data</a></li>
+    <li><a href="#methods">3. Methodology</a></li>
+    <li><a href="#results">4. Results</a></li>
+    <li><a href="#limits">5. Limitations</a></li>
+    <li><a href="#recs">6. Ranked recommendations</a></li>
+    <li><a href="#repro">7. Reproducibility</a></li>
+    <li><a href="#credit">8. Acknowledgments and data credit</a></li>
+  </ol>
+</nav>
+
+<main>
+<header>
+  <h1>Which pages deserve a review? A client-grouped test of a CTR-versus-peers rule</h1>
+  <p class="meta">Maryem Ahmed &middot; FlyRank ML Internship capstone &middot; December 2026</p>
+</header>
+
+<section class="abstract" id="abstract" aria-labelledby="abs-h">
+  <h2 id="abs-h">Abstract</h2>
+  <p>Can one month of Search Console data tell a content team which pages will still have a weak click-through rate (CTR) the next month? I built February profiles for 53,312 pages from 26 clients, defined a proxy label (March CTR below half the median CTR of pages at a similar position), and compared a simple rule based on CTR relative to position peers with logistic regression and gradient boosting, using 5-fold validation grouped by client. Pages flagged by the rule had a March weak-CTR rate of 50.8%, against 15.2% for unflagged pages. At the rule&rsquo;s review budget neither model was clearly better (precision 0.509 for boosting against 0.504 for the rule, inside the fold-to-fold spread), although both ranked the full list better (PR-AUC about 0.52 against 0.41, partly because of how the rule is built, and a model given only impressions and position already reaches 0.47). The rule is a reasonable, explainable baseline for a human-reviewed queue, and the findings are observational and directional: they rest on one month-to-month transition and on a label that is itself computed from CTR.</p>
+</section>
+
+<section id="intro">
+<h2>1. Introduction</h2>
+<p>A content team that manages thousands of articles cannot review all of them. A dashboard that marks every weak article &ldquo;underperforming&rdquo; does not say what kind of problem it is, or where to start. Search data can point a person toward pages worth a closer look, but only if the signals behind that pointer hold up when checked.</p>
+<p>This paper asks a narrow question. Given what a page did in one month, can we rank pages by how likely they are to have a weak CTR in the next month, and does a machine-learning model rank them better than a simple rule that a content team can read aloud? The goal is decision support: a short, ordered list with a stated reason for each page, reviewed by a person. It is not a traffic forecast and it does not estimate what a rewrite would gain.</p>
+</section>
+
+<section id="data">
+<h2>2. Data</h2>
+<p><strong>Release.</strong> The FlyRank ML Internship warehouse (a release of roughly 79 million daily rows of production search data): the daily page performance table, with Search Console metrics per page per day, and the content dimension table with page attributes. The dimension table is a snapshot exported in July 2026.</p>
+<p><strong>Grain and windows.</strong> One row in the daily table is one page on one day. I roll February 2026 up to one row per page as model input, and March 2026 gives the outcome label. June 2026 is the sealed test month and was never used. January 2026 appears only in the time-aware check and the refresh analysis. In March the daily table has 9,841,378 rows covering 55 clients and 331,437 pages; Search Console data is available on 36.7% of those rows, and only those days are used.</p>
+<div class="scroll">
+<table>
+  <thead><tr><th>Step</th><th class="num">Pages</th><th>What was kept or removed</th></tr></thead>
+  <tbody>
+    <tr><td>February pages with Search Console data and page attributes</td><td class="num">153,559</td><td>Days without Search Console data are excluded</td></tr>
+    <tr><td>Eligible for scoring</td><td class="num">58,699</td><td>At least 100 impressions, average position of at least 1, at least 90 days old on 2026-03-01</td></tr>
+    <tr><td>Also have a March label</td><td class="num">53,312</td><td>At least 100 impressions and a valid position in March; 26 clients</td></tr>
+  </tbody>
+</table>
+</div>
+<p><strong>What I excluded and why.</strong> A first run showed 942 eligible pages with an average position below 1, which Search Console cannot report; three of the ten highest-ranked pages (ranks 1 to 3) came from that group because the score rewards impressions, so they are excluded. Snapshot fields that describe a page after the decision point (backlinks, update and optimization dates, publication and deletion flags) are not used, and neither are engagement or session columns. No client names, page URLs or queries appear in this paper.</p>
+</section>
+
+<section id="methods">
+<h2>3. Methodology</h2>
+<h3>Label</h3>
+<p>A page has <code>underperforms = 1</code> if its March CTR is below half the median March CTR of pages in the same average-position band (bands: up to 3, 3&ndash;10, 10&ndash;20, 20&ndash;50, above 50), among pages with at least 100 impressions. This is a proxy that I defined, not an observed outcome. The factor 0.5 and the 100-impression cutoff are my choices. The label rate is 26.4% in the checked sample.</p>
+<h3>Baseline rule</h3>
+<p>A page is flagged for a snippet review if its February CTR is below half the median February CTR of eligible pages in the same position band. Flagged pages are ranked by <em>clicks at stake</em>: impressions &times; (peer median CTR &minus; the page&rsquo;s CTR). The rule uses February data only.</p>
+<h3>Models and features</h3>
+<p>Logistic regression is the simple, readable model; gradient boosting can capture interactions. Inputs, all from February or static page attributes: log impressions, CTR, average position, CTR relative to peers, CTR gap, page age, word count, search volume, competition, content type and main intent. I did not use clustering (there is a direct target) or a random forest (it would add a similar tree model without a new question).</p>
+<h3>Validation design</h3>
+<p>Five-fold cross-validation grouped by client: all pages of a client are in either training or testing, so every model is scored on clients it has not seen. In each fold the rule flags a number of test pages (its review budget) and the model picks the same number from its highest scores, so both are compared on precision and recall at the same budget. PR-AUC (average precision) scores the whole ranking. Fold 0 is a single large client (28% of the pages), so I report every fold and the spread, not only the mean. A time-aware check (train on January inputs and February outcomes, test on February inputs and March outcomes) is reported in section 4.6.</p>
+<h3>Leakage checks</h3>
+<ul>
+  <li>Every input comes from February or from static page attributes; the March label is used only as the target and in the signal tables.</li>
+  <li>Assertions in the notebooks check that no label-derived, March or session columns enter the score or the model.</li>
+  <li>Shuffled-label test: with randomly permuted labels the same model scores a PR-AUC of 0.271 against a base rate of 0.264, about chance, so the pipeline does not manufacture signal.</li>
+  <li>Single-feature check: no single input ranks pages near-perfectly. The strongest are the CTR-based ones (CTR gap 0.490, CTR ratio 0.455, CTR 0.382), which is expected because the label is itself built from CTR, followed by log impressions (0.372).</li>
+  <li>Ablation of the snapshot attributes (word count, search volume, competition, content type, main intent): gradient boosting reaches a PR-AUC of 0.524 without them and 0.522 with them, so the timing assumption about those attributes does not drive the result.</li>
+</ul>
+<p>Peer medians and position bands were computed on all eligible February pages before the split (no labels involved, but test clients contributed to those medians).</p>
+</section>
+
+<section id="results">
+<h2>4. Results</h2>
+
+<h3>4.1 Two signals checked first</h3>
+<p><strong>CTR relative to position peers: confirmed.</strong> Pages whose February CTR was below a quarter of their peers&rsquo; had a March weak-CTR rate of 51.4% (n = 14,623), against 15.3% (n = 23,436) for pages at or above the peer level, and the rate falls steadily across the four buckets. Because the label is also built from CTR, part of this is by construction: it shows that weak CTR tends to persist, not that a weak snippet is the cause.</p>
+<p><strong>Page age: not supported.</strong> The March weak-CTR rate was 28.3% (n = 14,579) for pages 3&ndash;6 months old, 25.1% (n = 31,968) for 6&ndash;12 months and 28.4% (n = 6,765) for 1&ndash;2 years. Age alone did not predict weakness here, so the rule does not use it.</p>
+
+<h3>4.2 The rule against the next month</h3>
+<figure>
+  <div class="bars" role="img" aria-label="March weak-CTR rate: 50.8 percent for flagged pages, 15.2 percent for unflagged pages">
+    <span>Flagged in February (n = 16,697)</span><span class="track"><span class="fill" style="display:block;width:84.7%"></span></span><span class="v">50.8%</span>
+    <span>Not flagged (n = 36,615)</span><span class="track"><span class="fill base" style="display:block;width:25.3%"></span></span><span class="v">15.2%</span>
+  </div>
+  <figcaption>Share of pages with a weak March CTR, by February flag. Axis runs from 0 to 60%.</figcaption>
+</figure>
+
+<h3>4.3 Models against the rule, same folds and same budget</h3>
+<figure>
+<svg viewBox="0 0 640 392" role="img" aria-labelledby="c1t c1d">
+  <title id="c1t">Model comparison</title>
+  <desc id="c1d">Two bar charts with error whiskers. PR-AUC: random 0.258, rule 0.413, CTR-ratio ranking 0.447, logistic regression 0.518, gradient boosting 0.522. Precision at the rule's budget: random 0.258, rule 0.504, CTR-ratio ranking 0.504, logistic regression 0.501, gradient boosting 0.509.</desc>
+  <text class="ttl" x="160" y="24">PR-AUC over the whole ranking</text>
+  <line class="grid" x1="300" y1="36" x2="300" y2="176"/><line class="grid" x1="440" y1="36" x2="440" y2="176"/><line class="grid" x1="580" y1="36" x2="580" y2="176"/>
+  <line class="grid" x1="160" y1="36" x2="160" y2="176"/>
+  <text class="lbl" x="152" y="56" text-anchor="end">Random</text>
+  <rect class="bb" x="160" y="44" width="180.6" height="16"/>
+  <line class="wh" x1="302.8" y1="52" x2="378.4" y2="52"/><line class="wh" x1="302.8" y1="48" x2="302.8" y2="56"/><line class="wh" x1="378.4" y1="48" x2="378.4" y2="56"/>
+  <text class="lbl" x="592" y="56">0.258</text>
+  <text class="lbl" x="152" y="84" text-anchor="end">Baseline rule</text>
+  <rect class="bb" x="160" y="72" width="289.1" height="16"/>
+  <line class="wh" x1="421.1" y1="80" x2="477.1" y2="80"/><line class="wh" x1="421.1" y1="76" x2="421.1" y2="84"/><line class="wh" x1="477.1" y1="76" x2="477.1" y2="84"/>
+  <text class="lbl" x="592" y="84">0.413</text>
+  <text class="lbl" x="152" y="112" text-anchor="end">CTR-ratio ranking</text>
+  <rect class="bb" x="160" y="100" width="312.9" height="16"/>
+  <line class="wh" x1="454" y1="108" x2="491.8" y2="108"/><line class="wh" x1="454" y1="104" x2="454" y2="112"/><line class="wh" x1="491.8" y1="104" x2="491.8" y2="112"/>
+  <text class="lbl" x="592" y="112">0.447</text>
+  <text class="lbl" x="152" y="140" text-anchor="end">Logistic regression</text>
+  <rect class="bm" x="160" y="128" width="362.6" height="16"/>
+  <line class="wh" x1="502.3" y1="136" x2="542.9" y2="136"/><line class="wh" x1="502.3" y1="132" x2="502.3" y2="140"/><line class="wh" x1="542.9" y1="132" x2="542.9" y2="140"/>
+  <text class="lbl" x="592" y="140">0.518</text>
+  <text class="lbl" x="152" y="168" text-anchor="end">Gradient boosting</text>
+  <rect class="bm" x="160" y="156" width="365.4" height="16"/>
+  <line class="wh" x1="498.8" y1="164" x2="552" y2="164"/><line class="wh" x1="498.8" y1="160" x2="498.8" y2="168"/><line class="wh" x1="552" y1="160" x2="552" y2="168"/>
+  <text class="lbl" x="592" y="168">0.522</text>
+  <text class="tick" x="160" y="192" text-anchor="middle">0</text><text class="tick" x="300" y="192" text-anchor="middle">0.2</text><text class="tick" x="440" y="192" text-anchor="middle">0.4</text><text class="tick" x="580" y="192" text-anchor="middle">0.6</text>
+
+  <text class="ttl" x="160" y="222">Precision at the rule&#8217;s review budget</text>
+  <line class="grid" x1="300" y1="232" x2="300" y2="372"/><line class="grid" x1="440" y1="232" x2="440" y2="372"/><line class="grid" x1="580" y1="232" x2="580" y2="372"/>
+  <line class="grid" x1="160" y1="232" x2="160" y2="372"/>
+  <text class="lbl" x="152" y="254" text-anchor="end">Random</text>
+  <rect class="bb" x="160" y="242" width="180.6" height="16"/>
+  <line class="wh" x1="302.8" y1="250" x2="378.4" y2="250"/><line class="wh" x1="302.8" y1="246" x2="302.8" y2="254"/><line class="wh" x1="378.4" y1="246" x2="378.4" y2="254"/>
+  <text class="lbl" x="592" y="254">0.258</text>
+  <text class="lbl" x="152" y="282" text-anchor="end">Baseline rule</text>
+  <rect class="bb" x="160" y="270" width="352.8" height="16"/>
+  <line class="wh" x1="503" y1="278" x2="522.6" y2="278"/><line class="wh" x1="503" y1="274" x2="503" y2="282"/><line class="wh" x1="522.6" y1="274" x2="522.6" y2="282"/>
+  <text class="lbl" x="592" y="282">0.504</text>
+  <text class="lbl" x="152" y="310" text-anchor="end">CTR-ratio ranking</text>
+  <rect class="bb" x="160" y="298" width="352.8" height="16"/>
+  <line class="wh" x1="503" y1="306" x2="522.6" y2="306"/><line class="wh" x1="503" y1="302" x2="503" y2="310"/><line class="wh" x1="522.6" y1="302" x2="522.6" y2="310"/>
+  <text class="lbl" x="592" y="310">0.504</text>
+  <text class="lbl" x="152" y="338" text-anchor="end">Logistic regression</text>
+  <rect class="bm" x="160" y="326" width="350.7" height="16"/>
+  <line class="wh" x1="498.8" y1="334" x2="522.6" y2="334"/><line class="wh" x1="498.8" y1="330" x2="498.8" y2="338"/><line class="wh" x1="522.6" y1="330" x2="522.6" y2="338"/>
+  <text class="lbl" x="592" y="338">0.501</text>
+  <text class="lbl" x="152" y="366" text-anchor="end">Gradient boosting</text>
+  <rect class="bm" x="160" y="354" width="356.3" height="16"/>
+  <line class="wh" x1="493.2" y1="362" x2="539.4" y2="362"/><line class="wh" x1="493.2" y1="358" x2="493.2" y2="366"/><line class="wh" x1="539.4" y1="358" x2="539.4" y2="366"/>
+  <text class="lbl" x="592" y="366">0.509</text>
+  <text class="tick" x="160" y="388" text-anchor="middle">0</text><text class="tick" x="300" y="388" text-anchor="middle">0.2</text><text class="tick" x="440" y="388" text-anchor="middle">0.4</text><text class="tick" x="580" y="388" text-anchor="middle">0.6</text>
+</svg>
+<figcaption>Mean over five client-grouped folds; whiskers show one standard deviation across folds. Darker bars are the trained models. The CTR-ratio ranking uses the rule&rsquo;s own signal without a cutoff, so it separates the rule&rsquo;s design from model skill; at the rule&rsquo;s budget it selects the same pages as the rule.</figcaption>
+</figure>
+
+<div class="scroll">
+<table>
+  <thead><tr><th>Model</th><th class="num">PR-AUC</th><th class="num">Precision at budget</th><th class="num">Recall at budget</th></tr></thead>
+  <tbody>
+    <tr><td>Random</td><td class="num">0.258 &plusmn; 0.054</td><td class="num">0.258 &plusmn; 0.054</td><td class="num">0.308 &plusmn; 0.053</td></tr>
+    <tr><td>Baseline rule</td><td class="num">0.413 &plusmn; 0.040</td><td class="num">0.504 &plusmn; 0.014</td><td class="num">0.605 &plusmn; 0.027</td></tr>
+    <tr><td>CTR-ratio ranking (continuous)</td><td class="num">0.447 &plusmn; 0.027</td><td class="num">0.504 &plusmn; 0.014</td><td class="num">0.605 &plusmn; 0.027</td></tr>
+    <tr><td>Logistic regression</td><td class="num">0.518 &plusmn; 0.029</td><td class="num">0.501 &plusmn; 0.017</td><td class="num">0.601 &plusmn; 0.035</td></tr>
+    <tr><td>Gradient boosting</td><td class="num">0.522 &plusmn; 0.038</td><td class="num">0.509 &plusmn; 0.033</td><td class="num">0.610 &plusmn; 0.022</td></tr>
+  </tbody>
+</table>
+</div>
+<p><strong>Reading the table.</strong> At the rule&rsquo;s budget, gradient boosting&rsquo;s precision is 0.005 above the rule&rsquo;s against a fold-to-fold spread of about 0.03; it is ahead in three of five folds and behind in two, so the difference is not clearly real. Both models score a higher PR-AUC over the whole ranking. The rule gives every unflagged page the same score, so part of that gap reflects its design: a continuous ranking by the same CTR signal reaches 0.447, and both models still beat it in all five folds. That advantage should not be read as a better use of CTR: a model given only impressions and position, with no CTR information, already reaches 0.473 (section 4.7).</p>
+
+<h3>4.4 Robustness checks</h3>
+<ul>
+  <li><strong>Pages with at least 1,000 impressions (25,244 pages).</strong> Gradient boosting reaches a mean PR-AUC of 0.455 against 0.406 for the continuous CTR-ratio ranking and is ahead in all five folds (in one fold by only 0.004). Logistic regression falls to 0.383, so its advantage on the full sample comes mostly from low-volume pages.</li>
+  <li><strong>Short list (top 200 per fold).</strong> Precision was 0.550 for the rule&rsquo;s score, 0.536 for the continuous CTR-ratio ranking, 0.641 for gradient boosting and 0.660 for logistic regression. Each fold has only 200 picks and fold 0 is a single client, so this is directional.</li>
+  <li><strong>Volume and noise.</strong> The March weak-CTR rate falls from 40.5% for pages with up to 267 February impressions to 11.0% above 3,258, while the share of pages with zero clicks falls from 74.8% to 1.7%. This fits small-count noise in the label, and is consistent with, not proof of, that explanation.</li>
+</ul>
+
+<figure>
+  <div class="bars" role="img" aria-label="March weak-CTR rate by February impressions quintile, falling from 40.5 percent to 11.0 percent">
+    <span>Up to 267 impressions</span><span class="track"><span class="fill" style="display:block;width:67.5%"></span></span><span class="v">40.5%</span>
+    <span>268 to 599</span><span class="track"><span class="fill" style="display:block;width:60.2%"></span></span><span class="v">36.1%</span>
+    <span>600 to 1,352</span><span class="track"><span class="fill" style="display:block;width:45.2%"></span></span><span class="v">27.1%</span>
+    <span>1,353 to 3,258</span><span class="track"><span class="fill" style="display:block;width:28.5%"></span></span><span class="v">17.1%</span>
+    <span>Above 3,258</span><span class="track"><span class="fill" style="display:block;width:18.3%"></span></span><span class="v">11.0%</span>
+  </div>
+  <figcaption>Share of pages with a weak March CTR, by quintile of February impressions (about 10,660 pages each). Axis runs from 0 to 60%.</figcaption>
+</figure>
+
+<h3>4.5 Where the model and the rule disagree, and what the errors look like</h3>
+<p>Pages flagged by both had a March weak-CTR rate of 54.3% (n = 13,122). Pages flagged only by the model: 42.5% (n = 3,575); only by the rule: 38.2% (n = 3,575). The counts match because both use the same budget. The model is right more often on the pages where they disagree (about 150 more correct pages, roughly 0.9 points of precision pooled across folds), a small edge.</p>
+<p>The model moves the budget rather than enlarging it. At positions 1&ndash;10 it flags more pages (recall 0.69 and 0.68, against 0.61 and 0.61 for the rule), while at positions 10&ndash;20 it flags fewer (3,053 against 4,951) with higher precision (0.433 against 0.387) and lower recall (0.45 against 0.66). Above position 20 the rule flags nothing and the model flags 16 pages. Those bands hold 14.5% of the checked pages but, estimated from rounded rates, about 2.6% of the weak ones (5.2% and 0.9% weak rates), so the blind spot hides few positives; it is probably partly built into the label, whose band medians are near zero there (I did not check the March medians).</p>
+
+<h3>4.6 Before and after an honest split</h3>
+<p>Under a random split, pages of the same client appear in both training and testing, so a model can learn client-specific patterns that would not carry over to a new client. I re-ran the comparison under the client-grouped split used throughout, and added a time-aware check.</p>
+<div class="scroll">
+<table>
+  <thead><tr><th>Model</th><th>Split</th><th class="num">PR-AUC</th><th class="num">Precision at budget</th><th class="num">Recall at budget</th></tr></thead>
+  <tbody>
+    <tr><td>Baseline rule</td><td>Random (before)</td><td class="num">0.421</td><td class="num">0.508</td><td class="num">0.603</td></tr>
+    <tr><td>Baseline rule</td><td>Grouped by client (after)</td><td class="num">0.413</td><td class="num">0.504</td><td class="num">0.605</td></tr>
+    <tr><td>Baseline rule</td><td>Time-aware</td><td class="num">0.421</td><td class="num">0.508</td><td class="num">0.603</td></tr>
+    <tr><td>Logistic regression</td><td>Random (before)</td><td class="num">0.532</td><td class="num">0.508</td><td class="num">0.603</td></tr>
+    <tr><td>Logistic regression</td><td>Grouped by client (after)</td><td class="num">0.518</td><td class="num">0.501</td><td class="num">0.601</td></tr>
+    <tr><td>Logistic regression</td><td>Time-aware</td><td class="num">0.491</td><td class="num">0.479</td><td class="num">0.569</td></tr>
+    <tr><td>Gradient boosting</td><td>Random (before)</td><td class="num">0.580</td><td class="num">0.542</td><td class="num">0.644</td></tr>
+    <tr><td>Gradient boosting</td><td>Grouped by client (after)</td><td class="num">0.522</td><td class="num">0.509</td><td class="num">0.610</td></tr>
+    <tr><td>Gradient boosting</td><td>Time-aware</td><td class="num">0.504</td><td class="num">0.504</td><td class="num">0.598</td></tr>
+  </tbody>
+</table>
+</div>
+<p>Moving from a random to a client-grouped split, gradient boosting&rsquo;s PR-AUC gain over the rule shrinks from 0.159 to 0.109, and its precision gain at the rule&rsquo;s budget from 0.034 to 0.005, so a random split overstates how well the models carry over to unseen clients. The rule has no training and barely moves (0.421 to 0.413).</p>
+<p>The time-aware check trains on January inputs with February outcomes and scores February inputs against March outcomes, with the whole sample as one test set. The same clients appear in training, so it tests across time, not across clients. Boosting reaches a PR-AUC of 0.504 and logistic regression 0.491, against 0.421 for the rule. At the rule&rsquo;s budget, however, boosting&rsquo;s precision (0.504) and recall (0.598) are not above the rule&rsquo;s (0.508 and 0.603), and logistic regression is lower (0.479 and 0.569). The ranking advantage persists over time; a gain at the review budget does not.</p>
+
+<h3>4.7 What the ranking relies on</h3>
+<div class="scroll">
+<table>
+  <thead><tr><th>Gradient boosting, inputs used</th><th class="num">PR-AUC (grouped folds)</th></tr></thead>
+  <tbody>
+    <tr><td>All inputs</td><td class="num">0.522</td></tr>
+    <tr><td>Without the snapshot attributes</td><td class="num">0.524</td></tr>
+    <tr><td>Without the CTR-based inputs</td><td class="num">0.460</td></tr>
+    <tr><td>Impressions and average position only</td><td class="num">0.473</td></tr>
+  </tbody>
+</table>
+</div>
+<p>A model given only impressions and average position, with no CTR information at all, scores 0.473, above both the rule (0.413) and the continuous CTR ranking (0.447). Together with the volume pattern in section 4.4, this suggests that much of the models&rsquo; ranking advantage comes from impression volume and position, which shape how the label is defined (band medians and small-count noise), rather than from reading CTR better. This is consistent with, not proof of, that explanation.</p>
+
+<h3>4.8 Error examples</h3>
+<p>Looking at individual out-of-fold errors (values only, no identifiers): the five most confident false positives are pages with a February CTR of 0.03% or less at positions 1.1 to 4.9 and between 572 and 51,000 impressions, which March did not label as weak. Either their CTR recovered or the February zero reflected counting noise; the data cannot say which. Among the misses, four pages had a healthy February CTR of 0.7% to 1.3%, well above the peer median, at positions 3.8 to 16 and 2,568 to 5,581 impressions, and then fell under the March threshold; a fifth was at position 57 with no clicks and was probably in a different band in March (an inference). February inputs cannot reveal a drop of that kind.</p>
+</section>
+
+<section id="limits">
+<h2>5. Limitations and honest framing</h2>
+<ul>
+  <li>The label is a proxy I defined and is built from CTR, so the results measure how persistently a weak CTR carries from one month to the next. They do not show that a snippet rewrite would help.</li>
+  <li>The evidence rests on one month-to-month transition (February to March 2026), 26 clients, and a few very large clients. A single large client makes up 28% of the pages in one fold.</li>
+  <li>Small click counts make the label noisy for low-impression pages; a stricter minimum-impression cutoff would test this and was not rerun.</li>
+  <li>The rule cannot flag pages ranked below position 20, because the band medians there are near zero.</li>
+  <li>Three page attributes (word count, search volume, competition) come from a July 2026 snapshot and are assumed to have been known at planning time.</li>
+  <li>The checked sample excludes pages that fell below 100 impressions in March, so pages that lost visibility are not represented.</li>
+  <li>The March label still uses a position above 0 while February eligibility requires at least 1, so a few sub-1 positions may remain in the label.</li>
+  <li>Peer medians were computed before the split. Only Search Console data is used; content quality and engagement are outside this analysis.</li>
+  <li>The time-aware check keeps the same clients in training and testing, so it does not test generalization to new clients; the client-grouped folds do not test generalization over time.</li>
+</ul>
+</section>
+
+<section id="recs">
+<h2>6. Ranked recommendations (action playbook)</h2>
+<p>Intended use: decision support for a monthly human review. The list says where to look and why; a person decides. The rule, not the model, drives the queue, because at the review budget no model was clearly better and the rule can be read aloud to a content team.</p>
+<div class="scroll">
+<table>
+  <thead><tr><th>Action</th><th>Reason code</th><th>Who gets it</th><th>Evidence here</th></tr></thead>
+  <tbody>
+    <tr><td>Check tracking first</td><td><code>ZERO_CLICKS_HIGH_IMPRESSIONS</code></td><td>Flagged pages with no clicks and at least 1,000 impressions</td><td>1,565 pages; March weak-CTR rate 48.0% (n = 1,540 with a March label). Zero clicks at a good position more likely means a tracking gap than a weak snippet.</td></tr>
+    <tr><td>Snippet review</td><td><code>CTR_BELOW_POSITION_PEERS</code></td><td>February CTR below half the median of the position band</td><td>17,436 pages; March weak-CTR rate 51.1% (n = 15,157) against 15.9% for monitored pages (n = 33,398).</td></tr>
+    <tr><td>Push toward page one</td><td><code>PAGE_TWO_WITH_VOLUME</code></td><td>Not flagged, average position 10&ndash;20, at least 1,000 impressions</td><td>3,304 pages; March weak-CTR rate 8.2% (n = 3,217). These pages are rarely weak on CTR, so this is a separate opportunity list: a rule of thumb with no outcome measured here.</td></tr>
+    <tr><td>Monitor</td><td><code>WITHIN_PEER_RANGE</code></td><td>Everything else eligible</td><td>No action</td></tr>
+  </tbody>
+</table>
+</div>
+<p>Each action is ranked on its own list. Priority values are in different units and are not comparable across actions. Confidence is Low below 300 impressions, Medium from 300 to 999, and High from 1,000.</p>
+<h3>Refresh insight: past decline did not predict further decline</h3>
+<p>For 51,166 pages with data in January, February and March, I asked whether pages whose impressions fell from January to February kept falling, using impressions per day to adjust for month length (January and March have 31 days, February 28), and counting a page as falling again if its daily impressions in March were below 80% of February&rsquo;s.</p>
+<div class="scroll">
+<table>
+  <thead><tr><th>Change in daily impressions, January to February</th><th class="num">Pages</th><th class="num">Falling again in March</th></tr></thead>
+  <tbody>
+    <tr><td>Down more than 50%</td><td class="num">2,045</td><td class="num">15.7%</td></tr>
+    <tr><td>Down 20&ndash;50%</td><td class="num">4,567</td><td class="num">21.2%</td></tr>
+    <tr><td>Within &plusmn;20%</td><td class="num">13,345</td><td class="num">19.7%</td></tr>
+    <tr><td>Up more than 20%</td><td class="num">31,209</td><td class="num">24.5%</td></tr>
+    <tr><td>All pages</td><td class="num">51,166</td><td class="num">22.6%</td></tr>
+  </tbody>
+</table>
+</div>
+<p>A past decline did not predict a further decline: pages that had fallen by more than half were the least likely to fall again (15.7% against 22.6% overall), and pages that had risen were the most likely (24.5%), which looks like pages drifting back toward their usual level. Without the month-length adjustment the picture is the same (12.7% for the largest decliners against 16.4% overall). Together with the page-age result in section 4.1, this gives no evidence-supported refresh trigger, so refresh decisions stay with the content team. Caveats: only pages present in all three months are counted, this is one transition, and seasonality is possible.</p>
+<h3>Human review, and what not to automate</h3>
+<p>Before acting on a row, a reviewer checks that clicks are tracked correctly for the site, whether seasonality, branded queries or a recent change could explain the pattern, whether the page was optimized recently (a cooldown of about six weeks is a starting proposal, untested), and whether the volume is large enough to judge. Do not automate: rewriting or publishing titles and content from a score; deleting, merging or redirecting pages; acting on pages with under 300 impressions or ranked below position 20; re-flagging a page during its cooldown; treating a client-wide low-CTR pattern as a page problem; presenting &ldquo;clicks at stake&rdquo; as a forecast; ranking clients or people by these scores.</p>
+<h3>Cost, value and monitoring</h3>
+<p>Clicks at stake is an upper bound: the clicks a page would gain if its CTR reached the peer median with impressions and position unchanged. The peer median CTR in this data is only about 0.2%, so absolute numbers are small and the value of a click is unknown here. A reviewer who handles 20 snippet reviews a week would cover about 6.5% of the clicks at stake in that list (1,465 of 22,530 clicks per month, an upper bound); the 20-page capacity is an assumption, not a measured number. The queue is best used to avoid wasted effort and to focus attention, not to promise traffic. Suggested monthly checks (starting points, not validated): review the rule if the lift of flagged over unflagged pages falls below 2, if the flagged share leaves 25&ndash;40%, or if the median CTR of a position band moves by more than 25%; re-check tracking for a site whose zero-click share jumps; re-run the comparison under the client-grouped split at least quarterly.</p>
+</section>
+
+<section id="repro">
+<h2>7. Reproducibility</h2>
+<p>Everything is in one repository, and each step is a notebook that runs top to bottom. Access to the data is by request on the dataset page; no credentials or data files are included. The ranked queue is regenerated by the notebooks rather than stored.</p>
+<ul>
+  <li><a href="https://github.com/maryem-ahmed/flyrank-internship-starter/blob/main/work/notebooks/w03_data_contract.ipynb">Data contract</a>: grain, windows, field buckets, verification queries.</li>
+  <li><a href="https://github.com/maryem-ahmed/flyrank-internship-starter/blob/main/work/notebooks/w04_baseline_score.ipynb">Baseline rule</a>: signal checks, score, reason code, top-ten review.</li>
+  <li><a href="https://github.com/maryem-ahmed/flyrank-internship-starter/blob/main/work/notebooks/w05_model.ipynb">Models against the baseline</a>: client-grouped comparison and error analysis.</li>
+  <li><a href="https://github.com/maryem-ahmed/flyrank-internship-starter/blob/main/work/notebooks/w06_validation_audit.ipynb">Validation and leakage audit</a>.</li>
+  <li><a href="https://github.com/maryem-ahmed/flyrank-internship-starter/blob/main/work/notebooks/w07_action_playbook.ipynb">Action playbook</a>: ranked actions, human review, monitoring.</li>
+  <li><a href="https://github.com/maryem-ahmed/flyrank-internship-starter/blob/main/work/notebooks/capstone.ipynb">Capstone notebook</a> that mirrors this paper.</li>
+</ul>
+</section>
+
+<section id="credit">
+<h2>8. Acknowledgments and data credit</h2>
+<p>Built on the <a href="https://flyrank.ai">FlyRank ML Internship dataset</a>. Thanks to the FlyRank ML Internship program for the data and the weekly sessions. I used an AI assistant to draft and critique code and text; every number in this paper was checked against the output of the notebooks listed above.</p>
+</section>
+
+<footer>
+  <p>Maryem Ahmed, December 2026. Results are observational and directional, offered as decision support for human-reviewed work.</p>
+</footer>
+</main>
+</div>
+</body>
+</html>
